@@ -1,0 +1,14 @@
+# After fix 1: close every log reader (BatchTally.java)
+# 2026-12-03 14:51 UTC | openjdk version "21.0.13.1" 2026-11-17 | CPUs: 2
+
+## Run 1: stress 200 16
+--- 200 runs on 16 threads: 196 wrong, 41 with a crashed worker, 4 correct
+--- log readers opened: 30000, closed: 30000
+
+## Run 2: stress 200 16
+--- 200 runs on 16 threads: 196 wrong, 44 with a crashed worker, 4 correct
+--- log readers opened: 30000, closed: 30000
+
+## Run 3: stress 200 16
+--- 200 runs on 16 threads: 194 wrong, 47 with a crashed worker, 6 correct
+--- log readers opened: 30000, closed: 30000
