@@ -48,22 +48,49 @@ public class BatchTally {
         // try-with-resources closes the reader on every path, including when a line fails.
         try (BufferedReader r = openLog(f)) {
             String line;
+            int lineNumber = 0;
             while ((line = r.readLine()) != null) {
-                String[] p = line.split(",");
-                String key = p[0];
-                String id = p[1];
+                lineNumber++;
+                String where = f.getFileName() + " line " + lineNumber;
+                // Keep empty fields (-1) so a missing value is caught, not silently dropped.
+                String[] p = line.split(",", -1);
+                if (p.length != 4) {
+                    throw new IllegalArgumentException(where + ": expected 4 fields but found " + p.length);
+                }
+                String key = requireText(p[0], "driver id", where);
+                String id = requireText(p[1], "trip id", where);
                 String type = p[2];
-                long value = Long.parseLong(p[3]);
-                if (type.equals("STANDARD")) {
-                    fileTotals.merge(key, value * 80 / 100, Long::sum);
-                } else if (type.equals("POOL")) {
-                    fileTotals.merge(key, value * 70 / 100, Long::sum);
-                    filePoolFares += value;
-                    fileWarnings.add("Pool trip " + id + " for " + key + ": fare " + value + ", driver share 70%");
+                long value = parseFare(p[3], where);
+                // Every trip type must be handled here. Anything else stops the job instead of
+                // being skipped, so a new type (e.g. deliveries) can't silently go unpaid.
+                switch (type) {
+                    case "STANDARD" -> fileTotals.merge(key, value * 80 / 100, Long::sum);
+                    case "POOL" -> {
+                        fileTotals.merge(key, value * 70 / 100, Long::sum);
+                        filePoolFares += value;
+                        fileWarnings.add("Pool trip " + id + " for " + key + ": fare " + value + ", driver share 70%");
+                    }
+                    default -> throw new IllegalArgumentException(where + ": unknown trip type \"" + type + "\"");
                 }
             }
         }
         return new FileResult(fileTotals, filePoolFares, fileWarnings);
+    }
+
+    static String requireText(String field, String name, String where) {
+        if (field.isBlank()) throw new IllegalArgumentException(where + ": " + name + " is missing");
+        return field;
+    }
+
+    static long parseFare(String text, String where) {
+        long fare;
+        try {
+            fare = Long.parseLong(text);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(where + ": fare \"" + text + "\" is not a number", e);
+        }
+        if (fare < 0) throw new IllegalArgumentException(where + ": fare " + fare + " is negative");
+        return fare;
     }
 
     long tally(int threads) throws Exception {

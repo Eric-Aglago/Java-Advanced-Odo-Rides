@@ -1,0 +1,28 @@
+# After fix 4: bad lines and unknown trip types stop the settlement (BatchTally.java)
+# 2026-12-03 15:12 UTC | openjdk version "21.0.13.1" 2026-11-17 | CPUs: 2
+
+## Run 1: stress 200 16
+--- 200 runs on 16 threads: 0 wrong, 0 with a crashed worker, 200 correct
+--- log readers opened: 30000, closed: 30000
+
+## Run 2: stress 200 16
+--- 200 runs on 16 threads: 0 wrong, 0 with a crashed worker, 200 correct
+--- log readers opened: 30000, closed: 30000
+
+## Run 3: stress 200 16
+--- 200 runs on 16 threads: 0 wrong, 0 with a crashed worker, 200 correct
+--- log readers opened: 30000, closed: 30000
+
+## Bad-input checks (before this fix every one of these was skipped or crashed a worker silently)
+
+## Unknown trip type: appended 'DRIVER_03,T007-61,DELIVERY,4200' to trips_007_h12.log, then 'run'
+Exception in thread "main" java.lang.IllegalStateException: Settlement failed, no earnings reported: could not settle trips_007_h12.log: java.lang.IllegalArgumentException: trips_007_h12.log line 61: unknown trip type "DELIVERY"
+
+## Missing fare: appended 'DRIVER_03,T007-61,STANDARD,' to trips_007_h12.log, then 'run'
+Exception in thread "main" java.lang.IllegalStateException: Settlement failed, no earnings reported: could not settle trips_007_h12.log: java.lang.IllegalArgumentException: trips_007_h12.log line 61: fare "" is not a number
+
+## Fare not a number: appended 'DRIVER_03,T007-61,STANDARD,abc' to trips_007_h12.log, then 'run'
+Exception in thread "main" java.lang.IllegalStateException: Settlement failed, no earnings reported: could not settle trips_007_h12.log: java.lang.IllegalArgumentException: trips_007_h12.log line 61: fare "abc" is not a number
+
+## Too few fields: appended 'DRIVER_03,T007-61' to trips_007_h12.log, then 'run'
+Exception in thread "main" java.lang.IllegalStateException: Settlement failed, no earnings reported: could not settle trips_007_h12.log: java.lang.IllegalArgumentException: trips_007_h12.log line 61: expected 4 fields but found 2
