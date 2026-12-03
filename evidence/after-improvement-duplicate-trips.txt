@@ -1,0 +1,21 @@
+# After improvement: the same trip appearing twice stops the settlement
+# 2026-12-03 15:24 UTC | openjdk version "21.0.13.1" 2026-11-17 | CPUs: 2
+
+## Run 1: stress 200 16
+--- 200 runs on 16 threads: 0 wrong, 0 with a crashed worker, 200 correct
+--- log readers opened: 30000, closed: 30000
+--- average time per run: 15 ms
+
+## Run 2: stress 200 16
+--- 200 runs on 16 threads: 0 wrong, 0 with a crashed worker, 200 correct
+--- log readers opened: 30000, closed: 30000
+--- average time per run: 15 ms
+
+## Run 3: stress 200 16
+--- 200 runs on 16 threads: 0 wrong, 0 with a crashed worker, 200 correct
+--- log readers opened: 30000, closed: 30000
+--- average time per run: 17 ms
+
+## Duplicate check: trips_042_h17.log uploaded twice (copied as trips_042_h17_copy.log), then 'run'
+# Without this check those 60 trips would be paid twice.
+Exception in thread "main" com.amalitech.odorides.SettlementException: Settlement failed, no earnings reported: Trip T042-01 appears more than once (trips_042_h17.log and trips_042_h17_copy.log). Settlement stopped so no driver is paid twice for one trip.

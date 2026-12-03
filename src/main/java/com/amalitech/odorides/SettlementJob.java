@@ -3,6 +3,7 @@ package com.amalitech.odorides;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -21,8 +22,8 @@ import java.util.stream.Collectors;
  *
  * <p>Each worker settles one file and returns its own result. Nothing is shared between
  * workers. The results are merged on the calling thread only after every worker has
- * finished, so the totals are the same on any number of threads. If any file fails, the
- * whole settlement fails and nothing is reported.
+ * finished, so the totals are the same on any number of threads. If any file fails, or a
+ * trip appears twice, the whole settlement fails and nothing is reported.
  */
 public class SettlementJob {
 
@@ -41,11 +42,13 @@ public class SettlementJob {
     /**
      * Settles every log file.
      *
-     * @throws SettlementException if any file can't be settled
+     * @throws SettlementException if any file can't be settled or a trip appears twice
      * @throws InterruptedException if the calling thread is interrupted while waiting
      */
     public DailySettlement settle(List<Path> logFiles) throws InterruptedException {
-        return merge(settleInParallel(logFiles));
+        List<FileSettlement> fileSettlements = settleInParallel(logFiles);
+        rejectDuplicateTrips(fileSettlements);
+        return merge(fileSettlements);
     }
 
     private List<FileSettlement> settleInParallel(List<Path> logFiles)
@@ -69,7 +72,8 @@ public class SettlementJob {
                 trips.stream().collect(Collectors.groupingBy(
                         Trip::driverId, Collectors.summingLong(Trip::driverEarnings))),
                 poolTrips.stream().mapToLong(Trip.Pool::fare).sum(),
-                poolTrips.stream().map(Trip.Pool::settlementNote).collect(Collectors.toSet()));
+                poolTrips.stream().map(Trip.Pool::settlementNote).collect(Collectors.toSet()),
+                trips.stream().map(Trip::tripId).toList());
     }
 
     /**
@@ -104,6 +108,25 @@ public class SettlementJob {
         }
     }
 
+    /**
+     * Every trip has a unique id, so seeing one twice means a log was copied or uploaded
+     * again. Without this check those trips would be paid twice.
+     */
+    private void rejectDuplicateTrips(List<FileSettlement> fileSettlements) {
+        Map<String, Path> fileByTripId = new HashMap<>();
+        for (FileSettlement fileSettlement : fileSettlements) {
+            for (String tripId : fileSettlement.tripIds()) {
+                Path firstFile = fileByTripId.putIfAbsent(tripId, fileSettlement.logFile());
+                if (firstFile != null) {
+                    throw new SettlementException("Trip " + tripId + " appears more than once ("
+                            + firstFile.getFileName() + " and "
+                            + fileSettlement.logFile().getFileName()
+                            + "). Settlement stopped so no driver is paid twice for one trip.");
+                }
+            }
+        }
+    }
+
     private DailySettlement merge(List<FileSettlement> fileSettlements) {
         SortedMap<String, Long> earningsByDriver = fileSettlements.stream()
                 .flatMap(fileSettlement -> fileSettlement.earningsByDriver().entrySet().stream())
@@ -134,11 +157,13 @@ public class SettlementJob {
             Path logFile,
             Map<String, Long> earningsByDriver,
             long poolFares,
-            Set<String> poolNotes) {
+            Set<String> poolNotes,
+            List<String> tripIds) {
 
         FileSettlement {
             earningsByDriver = Map.copyOf(earningsByDriver);
             poolNotes = Set.copyOf(poolNotes);
+            tripIds = List.copyOf(tripIds);
         }
     }
 }
