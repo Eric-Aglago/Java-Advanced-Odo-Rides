@@ -1,0 +1,22 @@
+# After refactor: classes split out, sealed Trip (OdoRidesApp)
+# 2026-12-03 15:19 UTC | openjdk version "21.0.13.1" 2026-11-17 | CPUs: 2
+
+## Run 1: stress 200 16
+--- 200 runs on 16 threads: 0 wrong, 0 with a crashed worker, 200 correct
+--- log readers opened: 30000, closed: 30000
+--- average time per run: 17 ms
+
+## Run 2: stress 200 16
+--- 200 runs on 16 threads: 0 wrong, 0 with a crashed worker, 200 correct
+--- log readers opened: 30000, closed: 30000
+--- average time per run: 15 ms
+
+## Run 3: stress 200 16
+--- 200 runs on 16 threads: 0 wrong, 0 with a crashed worker, 200 correct
+--- log readers opened: 30000, closed: 30000
+--- average time per run: 16 ms
+
+## Safety check: added a Trip.Delivery record to the sealed Trip without handling it anywhere
+javac output:
+SettlementJob.java:80: error: the switch expression does not cover all possible input values
+# The build fails until every place that handles trips decides what to do with deliveries.
