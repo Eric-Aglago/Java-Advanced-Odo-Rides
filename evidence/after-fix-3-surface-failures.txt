@@ -1,0 +1,22 @@
+# After fix 3: worker failures stop the settlement instead of being hidden (BatchTally.java)
+# 2026-12-03 15:01 UTC | openjdk version "21.0.13.1" 2026-11-17 | CPUs: 2
+
+## Run 1: stress 200 16
+--- 200 runs on 16 threads: 0 wrong, 0 with a crashed worker, 200 correct
+--- log readers opened: 30000, closed: 30000
+
+## Run 2: stress 200 16
+--- 200 runs on 16 threads: 0 wrong, 0 with a crashed worker, 200 correct
+--- log readers opened: 30000, closed: 30000
+
+## Run 3: stress 200 16
+--- 200 runs on 16 threads: 0 wrong, 0 with a crashed worker, 200 correct
+--- log readers opened: 30000, closed: 30000
+
+## Failure check: trips_042_h17.log made unreadable (replaced by a folder), stress 3 4
+# Before this fix the job printed 'could not read', skipped the file and reported a short total.
+run 0: Settlement failed, no earnings reported: could not settle trips_042_h17.log: java.io.FileNotFoundException: data/trips_042_h17.log (Is a directory)
+run 1: Settlement failed, no earnings reported: could not settle trips_042_h17.log: java.io.FileNotFoundException: data/trips_042_h17.log (Is a directory)
+run 2: Settlement failed, no earnings reported: could not settle trips_042_h17.log: java.io.FileNotFoundException: data/trips_042_h17.log (Is a directory)
+--- 3 runs on 4 threads: 3 wrong, 3 with a crashed worker, 0 correct
+--- log readers opened: 447, closed: 447

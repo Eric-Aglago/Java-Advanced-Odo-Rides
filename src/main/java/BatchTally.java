@@ -39,8 +39,9 @@ public class BatchTally {
     }
 
     // Read one log file into a result of its own. Runs on a worker thread and touches no
-    // shared state, so threads can't overwrite each other's numbers.
-    FileResult processFile(Path f) {
+    // shared state, so threads can't overwrite each other's numbers. If the file can't be
+    // read, the error goes back to the caller instead of being printed and skipped.
+    FileResult processFile(Path f) throws IOException {
         Map<String, Long> fileTotals = new HashMap<>();
         long filePoolFares = 0;
         Set<String> fileWarnings = new HashSet<>();
@@ -61,16 +62,15 @@ public class BatchTally {
                     fileWarnings.add("Pool trip " + id + " for " + key + ": fare " + value + ", driver share 70%");
                 }
             }
-        } catch (IOException e) {
-            System.out.println("could not read " + f + ": " + e.getMessage());
         }
         return new FileResult(fileTotals, filePoolFares, fileWarnings);
     }
 
     long tally(int threads) throws Exception {
         totals.clear(); poolFares = 0; warnings.clear();
+        List<Path> files = listData();
         List<Callable<FileResult>> tasks = new ArrayList<>();
-        for (Path f : listData()) tasks.add(() -> processFile(f));
+        for (Path f : files) tasks.add(() -> processFile(f));
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         List<Future<FileResult>> results;
         try {
@@ -78,9 +78,17 @@ public class BatchTally {
         } finally {
             pool.shutdown();
         }
-        // Merge on this thread only, after all workers have finished.
-        for (Future<FileResult> result : results) {
-            FileResult fr = result.get();
+        // Merge on this thread only, after all workers have finished. invokeAll returns the
+        // futures in the same order as the tasks, so results.get(i) belongs to files.get(i).
+        // If any file failed, the whole settlement fails: a partial total is never returned.
+        for (int i = 0; i < results.size(); i++) {
+            FileResult fr;
+            try {
+                fr = results.get(i).get();
+            } catch (ExecutionException e) {
+                throw new IllegalStateException("Settlement failed, no earnings reported: could not settle "
+                        + files.get(i).getFileName() + ": " + e.getCause(), e.getCause());
+            }
             fr.totals().forEach((driver, earned) -> totals.merge(driver, earned, Long::sum));
             poolFares += fr.poolFares();
             warnings.addAll(fr.warnings());
@@ -99,8 +107,9 @@ public class BatchTally {
     }
 
     static BufferedReader openLog(Path f) throws IOException {
+        FileReader fileReader = new FileReader(f.toFile());   // count only readers that really opened
         READERS_OPENED.incrementAndGet();
-        return new BufferedReader(new FileReader(f.toFile())) {
+        return new BufferedReader(fileReader) {
             @Override public void close() throws IOException {
                 READERS_CLOSED.incrementAndGet();
                 super.close();
@@ -164,12 +173,22 @@ public class BatchTally {
         for (int i = 0; i < runs; i++) {
             int before = crashedWorkers.get();
             BatchTally job = new BatchTally();
-            long grand = job.tally(threads);
-            boolean crashed = crashedWorkers.get() > before;
-            boolean bad = grand != expGrand || job.poolFares != expScalar || job.warnings.size() != expWarnings;
+            long grand;
+            boolean failed = false;
+            try {
+                grand = job.tally(threads);
+            } catch (IllegalStateException failure) {
+                // A worker failed and the job refused to report. Count it, never hide it.
+                grand = -1;
+                failed = true;
+                if (shown < 10) System.out.println("run " + i + ": " + failure.getMessage());
+            }
+            boolean crashed = failed || crashedWorkers.get() > before;
+            boolean bad = failed || grand != expGrand || job.poolFares != expScalar || job.warnings.size() != expWarnings;
             if (crashed) crashedRuns++;
             if (bad) wrong++;
-            if ((crashed || bad) && shown++ < 10) {
+            if (failed) shown++;
+            else if ((crashed || bad) && shown++ < 10) {
                 System.out.println("run " + i + ": grand " + grand + " (expected " + expGrand + "), pool fares "
                         + job.poolFares + " (expected " + expScalar + "), pool settlement notes " + job.warnings.size()
                         + " (expected " + expWarnings + ")" + (crashed ? ", a worker thread crashed" : ""));
