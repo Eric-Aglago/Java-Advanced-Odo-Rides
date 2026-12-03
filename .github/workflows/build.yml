@@ -1,0 +1,22 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Build, test and check coverage
+        run: mvn -B verify
+      - name: Stress test the settlement
+        run: |
+          java -cp target/classes com.amalitech.odorides.OdoRidesApp stress 200 16 | tee stress.txt
+          grep -q "0 wrong, 0 with a crashed worker" stress.txt
