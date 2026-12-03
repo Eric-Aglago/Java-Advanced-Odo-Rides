@@ -15,10 +15,14 @@ public class BatchTally {
     static final int RECORDS_PER_FILE = 60;
     static final Path DATA = Paths.get("data");
 
-    // Shared tallies. These are final, so they are safe to share... right?
+    // The day's tallies. Only the calling thread writes these, after every worker has
+    // finished, so no two threads ever touch them at the same time.
     final Map<String, Long> totals = new HashMap<>();   // pesewas earned per driver
     long poolFares = 0;                                   // pool fares collected, for the pool report
-    final List<String> warnings = new ArrayList<>();     // one settlement note per pool trip
+    final Set<String> warnings = new HashSet<>();        // one settlement note per pool trip
+
+    // What one file contributes. Each worker builds its own and shares nothing.
+    record FileResult(Map<String, Long> totals, long poolFares, Set<String> warnings) {}
 
     // Counts every log reader opened and closed. The stress mode reports them.
     static final AtomicInteger READERS_OPENED = new AtomicInteger();
@@ -34,8 +38,12 @@ public class BatchTally {
         }
     }
 
-    // Read one log file and add its records to the shared tallies.
-    void processFile(Path f) {
+    // Read one log file into a result of its own. Runs on a worker thread and touches no
+    // shared state, so threads can't overwrite each other's numbers.
+    FileResult processFile(Path f) {
+        Map<String, Long> fileTotals = new HashMap<>();
+        long filePoolFares = 0;
+        Set<String> fileWarnings = new HashSet<>();
         // try-with-resources closes the reader on every path, including when a line fails.
         try (BufferedReader r = openLog(f)) {
             String line;
@@ -46,32 +54,37 @@ public class BatchTally {
                 String type = p[2];
                 long value = Long.parseLong(p[3]);
                 if (type.equals("STANDARD")) {
-                    totals.put(key, totals.getOrDefault(key, 0L) + value * 80 / 100);
+                    fileTotals.merge(key, value * 80 / 100, Long::sum);
                 } else if (type.equals("POOL")) {
-                    totals.put(key, totals.getOrDefault(key, 0L) + value * 70 / 100);
-                    poolFares = poolFares + value;
-                    addWarning("Pool trip " + id + " for " + key + ": fare " + value + ", driver share 70%");
+                    fileTotals.merge(key, value * 70 / 100, Long::sum);
+                    filePoolFares += value;
+                    fileWarnings.add("Pool trip " + id + " for " + key + ": fare " + value + ", driver share 70%");
                 }
             }
         } catch (IOException e) {
             System.out.println("could not read " + f + ": " + e.getMessage());
         }
-    }
-
-    void addWarning(String msg) {
-        boolean seen = false;
-        for (String w : warnings) {
-            if (w.equals(msg)) { seen = true; break; }
-        }
-        if (!seen) warnings.add(msg);
+        return new FileResult(fileTotals, filePoolFares, fileWarnings);
     }
 
     long tally(int threads) throws Exception {
         totals.clear(); poolFares = 0; warnings.clear();
+        List<Callable<FileResult>> tasks = new ArrayList<>();
+        for (Path f : listData()) tasks.add(() -> processFile(f));
         ExecutorService pool = Executors.newFixedThreadPool(threads);
-        for (Path f : listData()) pool.execute(() -> processFile(f));
-        pool.shutdown();
-        pool.awaitTermination(1, TimeUnit.MINUTES);
+        List<Future<FileResult>> results;
+        try {
+            results = pool.invokeAll(tasks);   // waits until every file is done
+        } finally {
+            pool.shutdown();
+        }
+        // Merge on this thread only, after all workers have finished.
+        for (Future<FileResult> result : results) {
+            FileResult fr = result.get();
+            fr.totals().forEach((driver, earned) -> totals.merge(driver, earned, Long::sum));
+            poolFares += fr.poolFares();
+            warnings.addAll(fr.warnings());
+        }
         long grand = 0;
         for (long v : totals.values()) grand += v;
         return grand;
