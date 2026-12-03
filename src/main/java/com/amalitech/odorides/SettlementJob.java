@@ -18,12 +18,9 @@ import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 
 /**
- * Settles a day's trip logs, reading the files in parallel.
- *
- * <p>Each worker settles one file and returns its own result. Nothing is shared between
- * workers. The results are merged on the calling thread only after every worker has
- * finished, so the totals are the same on any number of threads. If any file fails, or a
- * trip appears twice, the whole settlement fails and nothing is reported.
+ * Settles a day's trip logs in parallel. Workers share nothing; their results are merged
+ * only after all have finished, so the totals are the same on any number of threads. If any
+ * file fails or a trip appears twice, the whole settlement fails and nothing is reported.
  */
 public class SettlementJob {
 
@@ -61,7 +58,6 @@ public class SettlementJob {
         }
     }
 
-    // Runs on a worker thread. It only reads its own file and builds a new result.
     private FileSettlement settleFile(Path logFile) throws IOException {
         List<Trip> trips = tripSource.readTrips(logFile);
         List<Trip.Pool> poolTrips = trips.stream()
@@ -142,9 +138,8 @@ public class SettlementJob {
     }
 
     /**
-     * Where the job gets each file's trips from. The job defines what it needs and the
-     * reader provides it, so the job never depends on how files are actually read.
-     * Implementations are called from many threads at once and must be thread-safe.
+     * Where the job gets each file's trips from. Called from many threads at once, so
+     * implementations must be thread-safe.
      */
     @FunctionalInterface
     public interface TripSource {

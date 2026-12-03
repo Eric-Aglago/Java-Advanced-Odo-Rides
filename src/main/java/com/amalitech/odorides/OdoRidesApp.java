@@ -6,15 +6,9 @@ import java.nio.file.Path;
 import java.util.Locale;
 
 /**
- * Odo Rides daily driver settlement.
- *
- * <p>Commands: {@code run} (default) settles the day and prints driver earnings;
- * {@code generate} rewrites the sample data; {@code stress [runs] [threads]} runs the
- * settlement many times and checks every result against the known correct answer.
- *
- * <p>If settlement fails, nothing is printed to standard output and the program ends with
- * a {@link SettlementException} that says why, so the exit code is non-zero. Invalid
- * command-line input ends with an {@link IllegalArgumentException} that shows the usage.
+ * Entry point. Commands: {@code run} (default), {@code generate}, {@code stress [runs] [threads]}.
+ * If settlement fails, nothing is printed to standard output and the program ends with a
+ * {@link SettlementException}, so the exit code is non-zero.
  */
 public final class OdoRidesApp {
 
@@ -59,10 +53,7 @@ public final class OdoRidesApp {
         }
     }
 
-    /**
-     * The optional numbers after {@code stress}, in the order they are typed. Each has a
-     * safe range, so a typo can't start an unbounded number of threads or runs.
-     */
+    // Each option has a safe range, so a typo can't start an unbounded number of threads or runs.
     private enum StressOption {
         RUNS(200, 100_000),
         THREADS(16, 64);

@@ -82,7 +82,6 @@ public class SampleLogGenerator {
         return driverId + "," + tripId + ",STANDARD," + fare;
     }
 
-    /** Keeps the expected answer while the sample logs are being written. */
     private static final class ExpectedTotals {
 
         private static final int STANDARD_SHARE_PERCENT = 80;

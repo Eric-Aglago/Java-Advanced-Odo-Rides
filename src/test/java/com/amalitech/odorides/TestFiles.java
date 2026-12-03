@@ -7,7 +7,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Small helpers shared by the tests. */
 final class TestFiles {
 
     private TestFiles() {

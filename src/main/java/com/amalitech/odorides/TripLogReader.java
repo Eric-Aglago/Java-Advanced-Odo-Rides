@@ -12,12 +12,9 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Finds trip log files and reads the trips in them. Each line is
- * {@code driverId,tripId,type,fare}.
- *
- * <p>Every reader is closed on every path, including when a line is bad. Anything it does
- * not recognise is rejected, never skipped, so no trip can silently drop out of a driver's
- * pay. Many worker threads share one instance, so the reader counters are atomic.
+ * Reads trip logs, one {@code driverId,tripId,type,fare} per line. Anything it does not
+ * recognise is rejected, never skipped, so no trip can silently drop out of a driver's pay.
+ * One instance is shared by many threads.
  */
 public class TripLogReader implements SettlementJob.TripSource {
 

@@ -7,13 +7,9 @@ import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Runs the settlement many times on many threads and compares every result with
- * {@code EXPECTED.txt}. It reports the same three things as the original harness (wrong
- * runs, runs where a worker failed, log readers opened against closed) and also the
- * average run time, to show the fixes did not make the job slow.
- *
- * <p>A worker can no longer crash unseen: its failure comes back to the job and stops the
- * settlement. So a run "with a crashed worker" is now a run where settlement failed.
+ * Runs the settlement many times and checks every result against {@code EXPECTED.txt}.
+ * A worker failure now stops the settlement, so a run "with a crashed worker" is a run
+ * where settlement failed. Average run time is reported to show the fixes kept it fast.
  */
 public class StressHarness {
 
@@ -47,7 +43,6 @@ public class StressHarness {
         out.println("--- average time per run: " + averageMillis + " ms");
     }
 
-    /** Counts wrong and failed runs, and prints the first few so they can be looked at. */
     private static final class Tally {
 
         private static final int MAX_FAILURES_SHOWN = 10;
@@ -90,7 +85,6 @@ public class StressHarness {
         }
     }
 
-    /** The known correct answer, as written to {@code EXPECTED.txt} by the generator. */
     private record Expected(long totalPaid, long poolFares, int poolNotes) {
 
         private static final int TOTAL_PAID_POSITION = 0;
